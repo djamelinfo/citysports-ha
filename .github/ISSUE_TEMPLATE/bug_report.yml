@@ -1,0 +1,27 @@
+name: Bug report
+description: Report a problem with CITYSPORTS treadmill monitoring
+title: '[Bug]: '
+body:
+  - type: input
+    id: versions
+    attributes:
+      label: Home Assistant and integration versions
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Treadmill model and Bluetooth adapter/proxy
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected and actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs
+      description: Remove MAC addresses, device identifiers, and personal information before posting.

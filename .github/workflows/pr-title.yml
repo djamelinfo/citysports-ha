@@ -1,0 +1,25 @@
+name: Conventional PR title
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+
+jobs:
+  title:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check Conventional Commit format
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+
+          pattern = r"(feat|fix|perf|revert|docs|style|refactor|test|build|ci|chore)(\([A-Za-z0-9_./-]+\))?!?:[ \t]+\S.*"
+          if not re.fullmatch(pattern, os.environ["PR_TITLE"]):
+              raise SystemExit("Use a Conventional Commit PR title, e.g. feat: add workout sensor.")
+          PY
