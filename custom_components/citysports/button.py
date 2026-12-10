@@ -11,7 +11,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
     # Stable entity IDs, unavailable until explicitly enabled.
     async_add_entities([
         StopButton(entry), StartButton(entry),
-        SpeedStepButton(entry, -0.5), SpeedStepButton(entry, 0.5),
+        SpeedStepButton(entry, -0.1), SpeedStepButton(entry, 0.1),
     ])
 
 
@@ -56,7 +56,7 @@ class StartButton(CitysportsEntity, ButtonEntity):
 
 
 class SpeedStepButton(CitysportsEntity, ButtonEntity):
-    """Change observed belt speed by one fixed 0.5 km/h step."""
+    """Change observed belt speed by one fixed 0.1 km/h step."""
 
     def __init__(self, entry, step):
         direction = "increase" if step > 0 else "decrease"

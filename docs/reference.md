@@ -82,8 +82,8 @@ has a separate opt-in. The integration reloads when the options change.
 | --- | --- |
 | Start workout (button) | Fresh metric status, stationary idle/standby, reported minimum speed within the configured limit |
 | Stop workout (button) | Ready connection, countdown/running/pausing/paused |
-| Decrease speed (button) | Fresh metric status, running, reported speed range known; reduces speed by 0.5 km/h |
-| Increase speed (button) | Fresh metric status, running, reported speed range known; increases speed by 0.5 km/h |
+| Decrease speed (button) | Fresh metric status, running, reported speed range known; reduces speed by 0.1 km/h |
+| Increase speed (button) | Fresh metric status, running, reported speed range known; increases speed by 0.1 km/h |
 
 Start and speed require a status frame received within five seconds, not just a
 counter or keepalive notification. The default remote speed limit is 3 km/h,
@@ -92,7 +92,7 @@ limit applies to Home Assistant requests only, not the physical remote or belt.
 Speed control and Start are unavailable in imperial mode in this release.
 Start cannot resume a paused workout. The two speed buttons share the existing
 speed-control opt-in. Each press uses the latest observed speed; no target or
-extra speed controls are exposed. A button is unavailable if its full 0.5 km/h
+extra speed controls are exposed. A button is unavailable if its full 0.1 km/h
 step would cross the reported minimum or the effective maximum. The existing
 Speed sensor continues to show actual belt speed.
 

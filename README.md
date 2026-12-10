@@ -7,7 +7,7 @@
 
 Connect your CITYSPORTS treadmill to Home Assistant over local Bluetooth. View
 live workout data, keep workout history and totals, and change belt speed with
-dedicated buttons in **0.5 km/h** steps. No cloud account or EQiSports app is needed.
+dedicated buttons in **0.1 km/h** steps. No cloud account or EQiSports app is needed.
 
 [Features](#features) · [Installation](#installation) · [Configuration](#configuration) · [Controls](#treadmill-controls) · [Sensors](#sensors-and-statistics) · [Troubleshooting](#troubleshooting)
 
@@ -101,8 +101,8 @@ option; both speed buttons share one option. Saving changes reloads the integrat
 | --- | --- | --- |
 | Start workout | Starts a new workout | Stationary idle or standby |
 | Stop workout | Sends a stop request | Countdown, running, pausing or paused |
-| Increase speed | Adds 0.5 km/h to the observed speed | Running, with a full step within the limits |
-| Decrease speed | Subtracts 0.5 km/h from the observed speed | Running, with a full step within the limits |
+| Increase speed | Adds 0.1 km/h to the observed speed | Running, with a full step within the limits |
+| Decrease speed | Subtracts 0.1 km/h from the observed speed | Running, with a full step within the limits |
 
 Start and speed changes require fresh status received within five seconds,
 metric mode and known hardware speed limits. The **Maximum remote speed** option
@@ -155,7 +155,7 @@ rules, storage behavior and upgrade notes.
 | No treadmill discovered | Power, Bluetooth range and a connectable adapter or active proxy. Look for CITYSPORTS-LINKER in the Bluetooth advertisement monitor. |
 | Disconnected or unavailable readings | Close other Bluetooth clients and check that the proxy has a free active connection slot. The integration reconnects automatically. |
 | Buttons unavailable | Enable their options in Configure. Check the connection, workout state, speed limits, metric mode and fault diagnostics. |
-| A speed button is unavailable while running | A full 0.5 km/h step must fit between the reported minimum and effective maximum. Fresh status is also required. |
+| A speed button is unavailable while running | A full 0.1 km/h step must fit between the reported minimum and effective maximum. Fresh status is also required. |
 | Pace or cadence is unknown | Start a workout and allow enough data to arrive. Current cadence needs 5 to 15 seconds of reported workout time. |
 | Totals did not increase | Totals count completed workouts observed by Home Assistant. Activity missed while disconnected cannot be reconstructed. |
 

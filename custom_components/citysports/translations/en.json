@@ -27,7 +27,7 @@
         "data": {
           "enable_stop": "Enable Stop workout button",
           "enable_start": "Enable Start workout button",
-          "enable_speed": "Enable speed buttons (0.5 km/h steps)",
+          "enable_speed": "Enable speed buttons (0.1 km/h steps)",
           "remote_speed_limit": "Maximum remote speed (km/h)"
         }
       }

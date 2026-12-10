@@ -120,7 +120,7 @@ class ControlTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_speed_buttons_step_from_latest_observed_speed(self):
         self.running()
-        for observed, step, expected in ((2.0, 0.5, 2.5), (2.2, 0.5, 2.7), (2.7, -0.5, 2.2)):
+        for observed, step, expected in ((2.0, 0.1, 2.1), (2.2, 0.1, 2.3), (2.7, -0.1, 2.6)):
             with self.subTest(observed=observed, step=step):
                 self.client.state.speed_kmh = observed
                 self.assertEqual(self.runner.speed_step_target(step), expected)
@@ -130,27 +130,29 @@ class ControlTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_speed_buttons_require_a_full_step_within_limits(self):
         self.running()
-        for observed, lower, upper in ((1.0, None, 1.5), (1.2, None, 1.7),
-                                       (2.8, 2.3, None), (3.0, 2.5, None)):
+        for observed, lower, upper in ((1.0, None, 1.1), (1.1, 1.0, 1.2),
+                                       (2.9, 2.8, 3.0), (3.0, 2.9, None)):
             self.client.state.speed_kmh = observed
-            self.assertEqual(self.runner.speed_step_target(-0.5), lower)
-            self.assertEqual(self.runner.speed_step_target(0.5), upper)
-            blocked = -0.5 if lower is None else 0.5
-            with self.assertRaises(session.ControlUnavailable):
-                await self.runner.adjust_speed(blocked)
-        self.client.state.speed_kmh = 2.0
+            self.assertEqual(self.runner.speed_step_target(-0.1), lower)
+            self.assertEqual(self.runner.speed_step_target(0.1), upper)
+            for step, target in ((-0.1, lower), (0.1, upper)):
+                if target is None:
+                    with self.assertRaises(session.ControlUnavailable):
+                        await self.runner.adjust_speed(step)
+        self.client.state.speed_kmh = 2.2
         self.client.state.max_speed_kmh = 2.2
-        self.assertIsNone(self.runner.speed_step_target(0.5))
+        self.assertIsNone(self.runner.speed_step_target(0.1))
+        self.client.state.speed_kmh = 1.8
         self.client.state.min_speed_kmh = 1.8
-        self.assertIsNone(self.runner.speed_step_target(-0.5))
+        self.assertIsNone(self.runner.speed_step_target(-0.1))
         self.assertEqual(self.client.calls, [])
 
     async def test_speed_buttons_recheck_state_on_press(self):
         self.running()
-        self.assertEqual(self.runner.speed_step_target(0.5), 2.5)
+        self.assertEqual(self.runner.speed_step_target(0.1), 2.1)
         for state in ("standby", "idle", "countdown", "paused", "pausing", "summary", None):
             self.client.state.workout_state = state
-            for step in (-0.5, 0.5):
+            for step in (-0.1, 0.1):
                 self.assertIsNone(self.runner.speed_step_target(step))
                 with self.assertRaises(session.ControlUnavailable):
                     await self.runner.adjust_speed(step)
@@ -159,7 +161,7 @@ class ControlTests(unittest.IsolatedAsyncioTestCase):
                              ("min_speed_kmh", None), ("max_speed_kmh", None)):
             original = getattr(self.client.state, field, None)
             setattr(self.client.state, field, value)
-            for step in (-0.5, 0.5):
+            for step in (-0.1, 0.1):
                 self.assertIsNone(self.runner.speed_step_target(step))
                 with self.assertRaises(session.ControlUnavailable):
                     await self.runner.adjust_speed(step)
@@ -168,13 +170,13 @@ class ControlTests(unittest.IsolatedAsyncioTestCase):
                              ("_stop_in_progress", True), ("_motion_in_progress", True)):
             original = getattr(self.runner, field)
             setattr(self.runner, field, value)
-            for step in (-0.5, 0.5):
+            for step in (-0.1, 0.1):
                 self.assertIsNone(self.runner.speed_step_target(step))
                 with self.assertRaises(session.ControlUnavailable):
                     await self.runner.adjust_speed(step)
             setattr(self.runner, field, original)
         self.client.ready = False
-        for step in (-0.5, 0.5):
+        for step in (-0.1, 0.1):
             self.assertIsNone(self.runner.speed_step_target(step))
             with self.assertRaises(session.ControlUnavailable):
                 await self.runner.adjust_speed(step)
@@ -184,13 +186,13 @@ class ControlTests(unittest.IsolatedAsyncioTestCase):
         self.running()
         for speed in (None, True, "2", 0, -1, float("nan"), float("inf"), 2.25):
             self.client.state.speed_kmh = speed
-            for step in (-0.5, 0.5):
+            for step in (-0.1, 0.1):
                 with self.subTest(speed=speed, step=step):
                     self.assertIsNone(self.runner.speed_step_target(step))
                     with self.assertRaises(session.ControlUnavailable):
                         await self.runner.adjust_speed(step)
         self.running()
-        for step in (0, 0.1, 1, -1, None, "0.5", True):
+        for step in (0, -0.5, 0.5, 1, -1, None, "0.1", True):
             with self.assertRaises(session.ControlUnavailable):
                 await self.runner.adjust_speed(step)
         self.assertEqual(self.client.calls, [])
@@ -198,23 +200,23 @@ class ControlTests(unittest.IsolatedAsyncioTestCase):
     async def test_speed_button_presses_are_not_queued(self):
         self.running()
         self.client.ramp = asyncio.Event()
-        ramp = asyncio.create_task(self.runner.adjust_speed(0.5))
+        ramp = asyncio.create_task(self.runner.adjust_speed(0.1))
         try:
             await asyncio.sleep(0)
             await asyncio.sleep(0)
-            for step in (-0.5, 0.5):
+            for step in (-0.1, 0.1):
                 self.assertIsNone(self.runner.speed_step_target(step))
                 with self.assertRaises(session.ControlUnavailable):
                     await self.runner.adjust_speed(step)
         finally:
             self.client.ramp.set()
             await ramp
-        self.assertEqual(self.client.calls, [("speed", 2.5)])
+        self.assertEqual(self.client.calls, [("speed", 2.1)])
 
     async def test_stop_does_not_wait_for_speed_ramp(self):
         self.running()
         self.client.ramp = asyncio.Event()
-        ramp = asyncio.create_task(self.runner.adjust_speed(0.5))
+        ramp = asyncio.create_task(self.runner.adjust_speed(0.1))
         await asyncio.sleep(0)
         await asyncio.sleep(0)
         self.assertFalse(self.runner.can_set_speed)
@@ -222,12 +224,12 @@ class ControlTests(unittest.IsolatedAsyncioTestCase):
         await self.runner.stop()
         with self.assertRaises(session.ControlUnavailable):
             await ramp
-        self.assertEqual(self.client.calls, [("speed", 2.5), "stop"])
+        self.assertEqual(self.client.calls, [("speed", 2.1), "stop"])
 
     async def test_stale_status_interrupts_pending_speed(self):
         self.running()
         self.client.ramp = asyncio.Event()
-        ramp = asyncio.create_task(self.runner.adjust_speed(0.5))
+        ramp = asyncio.create_task(self.runner.adjust_speed(0.1))
         await asyncio.sleep(0)
         await asyncio.sleep(0)
         self.runner._status_at = monotonic() - 6
@@ -236,7 +238,7 @@ class ControlTests(unittest.IsolatedAsyncioTestCase):
             await ramp
         self.assertFalse(self.runner.can_set_speed)
         self.assertTrue(self.runner.can_stop)
-        self.assertEqual(self.client.calls, [("speed", 2.5)])
+        self.assertEqual(self.client.calls, [("speed", 2.1)])
 
     async def test_offline_and_failed_write_no_retry(self):
         self.running()
