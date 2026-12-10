@@ -6,16 +6,19 @@ from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
-from citysports_efc_ble import BleakTransport, EfcClient
+from citysports_efc_ble import BleakTransport, EfcClient, StatusFrame
 
 import logging
 
-from .const import DOMAIN
+from .const import (
+    CONF_ENABLE_START, CONF_ENABLE_STOP, CONF_ENABLE_SPEED, CONF_REMOTE_SPEED_LIMIT,
+    DEFAULT_REMOTE_SPEED_LIMIT, DOMAIN,
+)
 from .session import Session, WorkoutSummary, WorkoutTracker
 from .workout_statistics import WorkoutStatistics
 
 _LOGGER = logging.getLogger(__name__)
-PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR]
+PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.BUTTON, Platform.NUMBER]
 
 
 def _summary_store(hass, entry):
@@ -79,6 +82,10 @@ async def async_setup_entry(hass, entry):
         restored = WorkoutSummary.from_dict(payload["last_workout"])
         statistics = WorkoutStatistics.from_dict(payload["statistics"])
     coordinator = CitysportsCoordinator(hass, entry, store, restored, statistics)
+    enable_stop = entry.options.get(CONF_ENABLE_STOP, False) is True
+    enable_start = entry.options.get(CONF_ENABLE_START, False) is True
+    enable_speed = entry.options.get(CONF_ENABLE_SPEED, False) is True
+    speed_limit = entry.options.get(CONF_REMOTE_SPEED_LIMIT, DEFAULT_REMOTE_SPEED_LIMIT)
 
     def resolve():
         return bluetooth.async_ble_device_from_address(hass, address, connectable=True)
@@ -86,12 +93,18 @@ async def async_setup_entry(hass, entry):
     def make_client(device, on_update, on_lost):
         return EfcClient(
             BleakTransport(device),
-            allow_control=False,
+            allow_control=enable_stop or enable_start or enable_speed,
             update_callback=on_update,
             connection_lost_callback=on_lost,
         )
 
-    session = Session(resolve, make_client, coordinator.publish)
+    session = Session(
+        resolve, make_client, coordinator.publish,
+        enable_stop=enable_stop, enable_start=enable_start, enable_speed=enable_speed,
+        speed_limit=speed_limit, is_status_update=lambda update: isinstance(update.frame, StatusFrame),
+        control_changed=coordinator.async_update_listeners,
+    )
+    coordinator.session = session
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(async_track_time_change(

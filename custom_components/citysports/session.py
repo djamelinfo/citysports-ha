@@ -1,8 +1,10 @@
-"""Transport-independent, read-only session and retry lifecycle."""
+"""Transport-independent telemetry, optional stop and retry lifecycle."""
 from __future__ import annotations
 
 import asyncio
 import logging
+from math import floor, isfinite
+from time import monotonic
 from collections import deque
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime
@@ -209,15 +211,163 @@ class WorkoutTracker:
         return sample
 
 
-class Session:
-    """Own a single connection, retry after failures, never issue motion commands."""
+class ControlUnavailable(RuntimeError):
+    """Control is disabled, disconnected, or not valid in the current state."""
 
-    def __init__(self, resolve, make_client, publish, *, retry_min=5, retry_max=60):
+
+class Session:
+    """Own one connection; never queue or replay a control across reconnects."""
+
+    def __init__(self, resolve, make_client, publish, *, retry_min=5, retry_max=60,
+                 enable_stop=False, enable_start=False, enable_speed=False, speed_limit=3.0,
+                 is_status_update=lambda update: False, control_changed=lambda: None):
         self.resolve = resolve
         self.make_client = make_client
         self.publish = publish
         self.retry_min = retry_min
         self.retry_max = retry_max
+        self.enable_stop = enable_stop
+        self.enable_start = enable_start
+        self.enable_speed = enable_speed
+        self.speed_limit = speed_limit
+        self.is_status_update = is_status_update
+        self.control_changed = control_changed
+        self._client = None
+        self._stop_in_progress = False
+        self._motion_in_progress = False
+        self._start_requested = False
+        self._status_at = None
+        self._status_timer = None
+        self._speed_task = None
+
+    def _cancel_speed(self):
+        # Never leave a pending ramp running after loss of fresh status or a
+        # Stop request. The upstream client also cancels its internal ramp.
+        if self._speed_task is not None and not self._speed_task.done():
+            self._speed_task.cancel()
+
+    def _clear_control_state(self):
+        self._cancel_speed()
+        self._client = None
+        self._status_at = None
+        self._start_requested = False
+        if self._status_timer is not None:
+            self._status_timer.cancel()
+            self._status_timer = None
+
+    def _status_expired(self):
+        self._status_timer = None
+        self._cancel_speed()
+        self.control_changed()
+
+    def _observe_control_status(self, client):
+        self._status_at = monotonic()
+        status = Snapshot.from_state(client.state).status
+        if status not in {"idle", "standby"}:
+            self._start_requested = False
+        if status != "running":
+            self._cancel_speed()
+        if self._status_timer is not None:
+            self._status_timer.cancel()
+        self._status_timer = asyncio.get_running_loop().call_later(5.0, self._status_expired)
+
+    @property
+    def control_sample(self):
+        client = self._client
+        return Snapshot.from_state(client.state) if client is not None and client.ready else None
+
+    @property
+    def status_fresh(self):
+        return self._status_at is not None and monotonic() - self._status_at < 5.0
+
+    @property
+    def speed_bounds(self):
+        """Use metric reported limits, never an assumed hardware speed range."""
+        sample = self.control_sample
+        if sample is None or sample.unit_system != "metric":
+            return None
+        values = (sample.min_speed, sample.max_speed, self.speed_limit)
+        if any(isinstance(v, bool) or not isinstance(v, (int, float)) or not isfinite(v) for v in values):
+            return None
+        lower = sample.min_speed
+        upper = floor(min(sample.max_speed, self.speed_limit) * 10 + 1e-8) / 10
+        return (lower, upper) if 0 < lower <= upper else None
+
+    @property
+    def can_start(self):
+        sample = self.control_sample
+        return bool(self.enable_start and self.status_fresh and self.speed_bounds is not None
+                    and sample is not None and sample.status in {"idle", "standby"}
+                    and sample.speed == 0 and not self._start_requested
+                    and not self._stop_in_progress and not self._motion_in_progress)
+
+    @property
+    def can_set_speed(self):
+        sample = self.control_sample
+        return bool(self.enable_speed and self.status_fresh and self.speed_bounds is not None
+                    and sample is not None and sample.status == "running"
+                    and isinstance(sample.speed, (int, float)) and isfinite(sample.speed) and sample.speed > 0
+                    and not self._stop_in_progress and not self._motion_in_progress)
+
+    @property
+    def can_stop(self):
+        """Expose stop only for an active workout on the current ready client."""
+        sample = self.control_sample
+        return bool(self.enable_stop and sample is not None and not self._stop_in_progress
+                    and sample.status in {"countdown", "running", "pausing", "paused"})
+
+    async def stop(self):
+        """Send one explicit stop request; no success or safety guarantee."""
+        if not self.can_stop or self._stop_in_progress:
+            raise ControlUnavailable("Stop is unavailable or a stop request is already in progress")
+        client = self._client
+        self._stop_in_progress = True
+        try:
+            self._cancel_speed()
+            self.control_changed()
+            await client.stop()
+        finally:
+            self._stop_in_progress = False
+            self.control_changed()
+
+    async def start(self):
+        """Start once from fresh, stationary standby/idle; never resume."""
+        if not self.can_start:
+            raise ControlUnavailable("Start requires fresh stationary standby telemetry and explicit enablement")
+        client = self._client
+        self._start_requested = True
+        self._motion_in_progress = True
+        try:
+            self.control_changed()
+            await client.start()
+        finally:
+            self._motion_in_progress = False
+            self.control_changed()
+
+    async def set_speed(self, speed):
+        """Adjust a running belt within the reported and configured metric limits."""
+        if not self.can_set_speed:
+            raise ControlUnavailable("Speed changes require fresh running telemetry and explicit enablement")
+        lower, upper = self.speed_bounds
+        if (isinstance(speed, bool) or not isinstance(speed, (int, float)) or not isfinite(speed)
+                or not lower <= speed <= upper or abs(speed * 10 - round(speed * 10)) > 1e-7):
+            raise ControlUnavailable("Requested speed is outside the permitted range or 0.1 km/h steps")
+        client = self._client
+        self._motion_in_progress = True
+        try:
+            self.control_changed()
+            self._speed_task = asyncio.create_task(client.set_speed(speed))
+            await self._speed_task
+        except asyncio.CancelledError:
+            # A user/HA cancellation still propagates. An internally cancelled
+            # ramp is reported as an interrupted request, not as success.
+            if asyncio.current_task().cancelling():
+                raise
+            raise ControlUnavailable("Speed request interrupted; check actual belt speed") from None
+        finally:
+            self._speed_task = None
+            self._motion_in_progress = False
+            self.control_changed()
 
     async def _attempt(self, device):
         """Keep callback state isolated from subsequent attempts."""
@@ -226,13 +376,18 @@ class Session:
         lost = asyncio.Event()
         client = None
 
-        def on_update(_update):
+        def on_update(update):
+            if (active and not lost.is_set() and client is not None
+                    and (self.enable_start or self.enable_speed) and self.is_status_update(update)):
+                self._observe_control_status(client)
             if active and ready and not lost.is_set() and client is not None:
                 self.publish(Snapshot.from_state(client.state))
 
         def on_lost(_error):
             if active:
                 lost.set()
+                if self._client is client:
+                    self._clear_control_state()
                 if ready:
                     self.publish(None)
 
@@ -242,11 +397,17 @@ class Session:
                 if lost.is_set():
                     return False
                 ready = True
-                self.publish(Snapshot.from_state(client.state))
-                await lost.wait()
-                return True
+                self._client = client
+                try:
+                    self.publish(Snapshot.from_state(client.state))
+                    await lost.wait()
+                    return True
+                finally:
+                    if self._client is client:
+                        self._clear_control_state()
         finally:
             active = False
+            self._clear_control_state()
 
     async def run(self):
         delay = self.retry_min

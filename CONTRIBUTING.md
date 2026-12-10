@@ -1,7 +1,7 @@
 # Contributing
 
 Thanks for helping improve the CITYSPORTS integration. Please open an issue before
-making substantial changes. Contributions must preserve the read-only design.
+making substantial changes. Contributions must preserve the read-only default and individually opt-in, state-gated experimental controls.
 
 ## Tests
 
@@ -17,7 +17,7 @@ Include the treadmill model, Home Assistant version, Bluetooth adapter/proxy
 type, expected versus actual sensor state and relevant debug logs. Remove
 Bluetooth addresses, hardware identifiers and private workout information.
 Do not submit raw device-info packets. Keep testing under physical supervision;
-never add commands that start or change belt motion.
+never add automatic belt motion commands or weaken the control state and speed checks. The opt-in normal Stop command is not an emergency stop.
 
 ## Releases
 
