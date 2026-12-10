@@ -2,6 +2,9 @@
 import importlib.util
 import inspect
 import unittest
+from datetime import datetime, timezone
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 from test_session import session
 from test_probe import CAPTURED_STATUS, CAPTURED_COUNTERS, WALKING_COUNTERS
@@ -43,14 +46,18 @@ class UpstreamTests(unittest.TestCase):
         state = state.with_frame(parse_frame(CAPTURED_COUNTERS))
         self.assertEqual(state.min_speed_kmh, 1.0)
         self.assertEqual(state.max_speed_kmh, 12.0)
-        self.assertEqual(session.Snapshot.from_state(state), session.Snapshot(0, 0, 0, 0, 0, "standby"))
+        self.assertEqual(session.Snapshot.from_state(state), session.Snapshot(
+            0, 0, 0, 0, 0, "standby", min_speed=1.0, max_speed=12.0, unit_system="metric"
+        ))
 
     def test_walking_counters_mapping(self):
         from citysports_efc_ble import EfcState, WorkoutState, parse_frame
 
         state = EfcState(speed_kmh=3.0, imperial=False, workout_state=WorkoutState.RUNNING)
         state = state.with_frame(parse_frame(WALKING_COUNTERS))
-        self.assertEqual(session.Snapshot.from_state(state), session.Snapshot(3.0, 117, 161, 234, 3.8, "running"))
+        self.assertEqual(session.Snapshot.from_state(state), session.Snapshot(
+            3.0, 117, 161, 234, 3.8, "running", unit_system="metric"
+        ))
 
 
 @unittest.skipUnless(
@@ -61,7 +68,55 @@ class HomeAssistantImportTests(unittest.TestCase):
     def test_integration_modules_import(self):
         from custom_components.citysports import binary_sensor, config_flow, sensor
 
-        self.assertEqual(len(sensor.SENSORS), 6)
+        self.assertEqual(len(sensor.SENSORS), 16)
+        self.assertEqual(len(sensor.LAST_SENSORS), 10)
+        self.assertEqual(len({spec[0] for spec in sensor.SENSORS}), len(sensor.SENSORS))
+        self.assertEqual(len({spec[0] for spec in sensor.LAST_SENSORS}), len(sensor.LAST_SENSORS))
         self.assertEqual(config_flow.CitysportsConfigFlow.VERSION, 1)
         self.assertTrue(hasattr(binary_sensor, "ConnectionSensor"))
+
+    def test_entity_keys_and_offline_summary_availability(self):
+        from homeassistant.const import CONF_ADDRESS
+        from custom_components.citysports import binary_sensor, sensor
+
+        summary = session.WorkoutSummary.from_snapshot(
+            session.Snapshot(3.0, 100, 120, 200, 5, "summary", peak_speed=4.0),
+            datetime(2026, 12, 10, tzinfo=timezone.utc),
+        )
+        coordinator = SimpleNamespace(data=None, last_workout=summary, last_update_success=True)
+        entry = SimpleNamespace(data={CONF_ADDRESS: "AA:BB:CC:DD:EE:FF"}, runtime_data=coordinator)
+        entities = [sensor.CitysportsSensor(entry, spec) for spec in sensor.SENSORS]
+        historical = [sensor.LastWorkoutSensor(entry, spec) for spec in sensor.LAST_SENSORS]
+        entities.extend(historical)
+        self.assertEqual(len({entity.unique_id for entity in entities}), len(entities))
+        self.assertEqual(entities[0].unique_id, "AA:BB:CC:DD:EE:FF_speed")
+        self.assertFalse(entities[0].available)
+        self.assertTrue(historical[1].available)
+        self.assertEqual(historical[1].native_value, 100)
+        fault = binary_sensor.FaultSensor(entry, "safety_key_removed", "Safety key removed", "safety_key_removed")
+        self.assertFalse(fault.available)
+        coordinator.data = session.Snapshot(status="fault_safety_key_removed")
+        self.assertTrue(fault.available)
+        self.assertTrue(fault.is_on)
+        coordinator.data = session.Snapshot(status="standby")
+        self.assertFalse(fault.is_on)
+
+    def test_coordinator_saves_only_changed_completed_workouts(self):
+        from custom_components.citysports import CitysportsCoordinator
+
+        coordinator = object.__new__(CitysportsCoordinator)
+        coordinator.tracker = session.WorkoutTracker()
+        coordinator.store = Mock()
+        coordinator.async_set_updated_data = Mock()
+        coordinator.publish(session.Snapshot(3.0, 100, 120, 200, 5, "running"))
+        coordinator.store.async_delay_save.assert_not_called()
+        summary = session.Snapshot(0, 100, 120, 200, 5, "summary")
+        coordinator.publish(summary)
+        coordinator.store.async_delay_save.assert_called_once()
+        save_callback = coordinator.store.async_delay_save.call_args.args[0]
+        self.assertEqual(save_callback()["distance"], 100)
+        coordinator.publish(summary)
+        coordinator.publish(None)
+        coordinator.store.async_delay_save.assert_called_once()
+        self.assertEqual(coordinator.last_workout.distance, 100)
 
