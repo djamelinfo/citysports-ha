@@ -2,6 +2,14 @@
 
 <!-- version list -->
 
+## v0.3.0 (2026-12-10)
+
+### Features
+
+- Add persistent workout statistics ([#3](https://github.com/djamelinfo/citysports-ha/pull/3),
+  [`965f0d4`](https://github.com/djamelinfo/citysports-ha/commit/965f0d4d0efe91a2fd734ae4274eb43b5cbcfa6b))
+
+
 ## v0.2.0 (2026-12-10)
 
 ### Features
