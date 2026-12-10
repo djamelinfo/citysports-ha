@@ -1,0 +1,22 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Select your treadmill",
+        "data": {"address": "Bluetooth device"}
+      },
+      "confirm": {
+        "title": "CITYSPORTS treadmill discovered",
+        "description": "Set up local read-only workout monitoring?"
+      }
+    },
+    "abort": {
+      "already_configured": "This treadmill is already configured.",
+      "no_devices_found": "No connectable CITYSPORTS EFC treadmill was detected. Turn it on and close EQiSports.",
+      "not_supported": "This Bluetooth device is not a supported EFC treadmill."
+    },
+    "error": {
+      "device_unavailable": "The selected treadmill is no longer visible. Try again."
+    }
+  }
+}
