@@ -48,7 +48,7 @@ on main. Do not manually edit versions or create tags during normal releases.
    `feat: prepare CITYSPORTS integration for Marketplace`.
 3. Verify unit/compatibility, HACS, hassfest and title checks pass on the PR.
    Do not ignore HACS validation checks.
-4. Perform the README's Home Assistant hardware checklist with a WP9 and an
+4. Perform the [hardware checklist](development.md#hardware-acceptance-checklist) with a WP9 and an
    active Bluetooth proxy/local adapter, using manual installation of the
    feature branch before merging. Resolve failures before claiming support.
 5. Squash and merge using the PR title as the commit subject. Verify the

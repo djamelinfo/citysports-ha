@@ -3,9 +3,11 @@ import importlib.util
 import inspect
 import unittest
 from datetime import datetime, timezone
+from time import monotonic
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock, patch
 
+from test_controls import Client
 from test_session import session
 from test_probe import CAPTURED_STATUS, CAPTURED_COUNTERS, WALKING_COUNTERS
 
@@ -69,7 +71,8 @@ class UpstreamTests(unittest.TestCase):
 )
 class HomeAssistantImportTests(unittest.TestCase):
     def test_integration_modules_import(self):
-        from custom_components.citysports import binary_sensor, button, config_flow, number, sensor
+        from custom_components.citysports import PLATFORMS, binary_sensor, button, config_flow, sensor
+        from homeassistant.const import Platform
 
         self.assertEqual(len(sensor.SENSORS), 16)
         self.assertEqual(len(sensor.LAST_SENSORS), 10)
@@ -79,7 +82,8 @@ class HomeAssistantImportTests(unittest.TestCase):
         self.assertTrue(hasattr(binary_sensor, "ConnectionSensor"))
         self.assertTrue(hasattr(button, "StartButton"))
         self.assertTrue(hasattr(button, "StopButton"))
-        self.assertTrue(hasattr(number, "BeltSpeedNumber"))
+        self.assertTrue(hasattr(button, "SpeedStepButton"))
+        self.assertNotIn(Platform.NUMBER, PLATFORMS)
 
     def test_entity_keys_and_offline_summary_availability(self):
         from homeassistant.const import CONF_ADDRESS
@@ -148,16 +152,100 @@ class HomeAssistantImportTests(unittest.TestCase):
 
     def test_control_entity_keys_and_default_availability(self):
         from homeassistant.const import CONF_ADDRESS
-        from custom_components.citysports import button, number
+        from custom_components.citysports import button
 
         runner = session.Session(lambda: None, None, lambda sample: None)
         coordinator = SimpleNamespace(session=runner, last_update_success=True)
         entry = SimpleNamespace(data={CONF_ADDRESS: "AA:BB:CC:DD:EE:FF"}, runtime_data=coordinator)
-        entities = (button.StartButton(entry), button.StopButton(entry), number.BeltSpeedNumber(entry))
+        entities = (button.StartButton(entry), button.StopButton(entry),
+                    button.SpeedStepButton(entry, -0.5), button.SpeedStepButton(entry, 0.5))
         self.assertEqual([entity.unique_id for entity in entities], [
             "AA:BB:CC:DD:EE:FF_start_workout", "AA:BB:CC:DD:EE:FF_stop_workout",
-            "AA:BB:CC:DD:EE:FF_belt_speed_control",
+            "AA:BB:CC:DD:EE:FF_decrease_speed", "AA:BB:CC:DD:EE:FF_increase_speed",
         ])
         self.assertTrue(all(not entity.available for entity in entities))
-        self.assertIsNone(entities[-1].native_value)
+
+    def test_upgrade_removes_only_the_entries_legacy_slider(self):
+        from homeassistant.const import CONF_ADDRESS
+        from custom_components.citysports import _remove_legacy_speed_control
+
+        entry = SimpleNamespace(data={CONF_ADDRESS: "AA:BB:CC:DD:EE:FF"}, entry_id="treadmill")
+        registry = Mock()
+        registry.async_get_entity_id.return_value = "number.renamed_speed_slider"
+        registry.async_get.return_value = SimpleNamespace(config_entry_id=entry.entry_id)
+        with patch("custom_components.citysports.er.async_get", return_value=registry):
+            _remove_legacy_speed_control(None, entry)
+            registry.async_get_entity_id.assert_called_once_with(
+                "number", "citysports", "AA:BB:CC:DD:EE:FF_belt_speed_control",
+            )
+            registry.async_remove.assert_called_once_with("number.renamed_speed_slider")
+            registry.async_remove.reset_mock()
+            registry.async_get.return_value.config_entry_id = "other_treadmill"
+            _remove_legacy_speed_control(None, entry)
+            registry.async_remove.assert_not_called()
+            registry.async_get_entity_id.return_value = None
+            _remove_legacy_speed_control(None, entry)
+            registry.async_remove.assert_not_called()
+
+
+@unittest.skipUnless(
+    importlib.util.find_spec("homeassistant") and importlib.util.find_spec("citysports_efc_ble"),
+    "Install Home Assistant and the pinned BLE dependency to run these checks",
+)
+class HomeAssistantButtonTests(unittest.IsolatedAsyncioTestCase):
+    async def test_speed_button_setup_availability_and_presses(self):
+        from homeassistant.const import CONF_ADDRESS
+        from homeassistant.exceptions import HomeAssistantError
+        from custom_components.citysports import button
+        from custom_components.citysports.session import Session
+
+        runner = Session(lambda: None, None, lambda sample: None, enable_speed=True)
+        runner._client = Client()
+        runner._client.state.workout_state = "running"
+        runner._client.state.speed_kmh = 2.0
+        runner._status_at = monotonic()
+        coordinator = SimpleNamespace(session=runner, last_update_success=True)
+        entry = SimpleNamespace(data={CONF_ADDRESS: "AA:BB:CC:DD:EE:FF"}, runtime_data=coordinator)
+        entities = []
+        await button.async_setup_entry(None, entry, entities.extend)
+        self.assertEqual(len(entities), 4)
+        decrease, increase = entities[-2:]
+        self.assertEqual([decrease.name, increase.name], ["Decrease speed", "Increase speed"])
+        self.assertTrue(decrease.available)
+        self.assertTrue(increase.available)
+        coordinator.last_update_success = False
+        self.assertFalse(decrease.available)
+        self.assertFalse(increase.available)
+        coordinator.last_update_success = True
+        await increase.async_press()
+        self.assertEqual(runner._client.calls, [("speed", 2.5)])
+        runner._client.state.speed_kmh = 2.7
+        self.assertFalse(increase.available)
+        self.assertTrue(decrease.available)
+        with self.assertRaises(HomeAssistantError):
+            await increase.async_press()
+        await decrease.async_press()
+        self.assertEqual(runner._client.calls[-1], ("speed", 2.2))
+        runner._client.state.speed_kmh = 1.0
+        self.assertFalse(decrease.available)
+        self.assertTrue(increase.available)
+        runner._client.state.workout_state = "paused"
+        self.assertFalse(decrease.available)
+        self.assertFalse(increase.available)
+        with self.assertRaises(HomeAssistantError):
+            await decrease.async_press()
+
+    async def test_speed_buttons_wrap_bluetooth_failures(self):
+        from citysports_efc_ble import EfcError
+        from homeassistant.const import CONF_ADDRESS
+        from homeassistant.exceptions import HomeAssistantError
+        from custom_components.citysports import button
+
+        runner = SimpleNamespace(adjust_speed=AsyncMock(side_effect=EfcError("write failed")))
+        entry = SimpleNamespace(data={CONF_ADDRESS: "AA:BB:CC:DD:EE:FF"},
+                                runtime_data=SimpleNamespace(session=runner))
+        for step in (-0.5, 0.5):
+            with self.assertRaises(HomeAssistantError):
+                await button.SpeedStepButton(entry, step).async_press()
+        self.assertEqual(runner.adjust_speed.await_count, 2)
 

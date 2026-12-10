@@ -1,7 +1,7 @@
 # Contributing
 
 Thanks for helping improve the CITYSPORTS integration. Please open an issue before
-making substantial changes. Contributions must preserve the read-only default and individually opt-in, state-gated experimental controls.
+making substantial changes. Contributions must preserve the read-only default and individually opt-in, state-gated controls.
 
 ## Tests
 
@@ -10,6 +10,8 @@ Run `python -m unittest discover -s tests -v` and
 `python -m compileall -q custom_components` from the repository root.
 The dependency-free probe and telemetry tests can also run on Python 3.11.
 GitHub Actions runs tests and Home Assistant Marketplace validation.
+See [Development and hardware checks](docs/development.md) for the acceptance
+checklist, Windows Bluetooth probe and protocol references.
 
 ## Hardware reports
 
