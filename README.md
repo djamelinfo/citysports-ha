@@ -10,15 +10,18 @@ Experimental, read-only integration for CITYSPORTS CS-WP9 1400 W / CITYSPORTS-LI
 - Automatic discovery by EFC UUID or CITYSPORTS-LINKER name, plus manual UI selection of discovered connectable devices.
 - Uses Home Assistant Bluetooth adapter selection, including ESPHome active Bluetooth proxies.
 - Reads session speed, distance, duration, steps, reported energy and workout state.
-- Connection and motion indicators. Telemetry becomes unavailable when disconnected; an offline treadmill may remain powered off indefinitely.
+- Calculates average and peak speed, cadence, pace and step length from session telemetry.
+- Exposes reported speed limits, unit system and fault diagnostics, including safety-key removal.
+- Retains the last observed completed workout across standby, disconnection and Home Assistant restarts.
+- Connection and motion indicators. Live telemetry becomes unavailable when disconnected; the last completed workout remains available.
 - Reconnects with bounded backoff; stops and disconnects on unload.
 - No motor controls, services, speed setters, or remotely controlled buttons. The Python client's control capability is explicitly disabled.
 
-This is an experimental, unofficial integration, not affiliated with CITYSPORTS or Home Assistant. Direct PC Bluetooth telemetry has been validated on one WP9; the full Home Assistant runtime and automated Marketplace checks are still pending. Sensor values may be unknown if the firmware does not report them.
+This is an experimental, unofficial integration, not affiliated with CITYSPORTS or Home Assistant. Direct PC Bluetooth telemetry and the initial Home Assistant installation have been validated by the maintainer on one WP9. New features require hardware validation. Sensor values may be unknown if the firmware does not report them.
 
 ## Requirements
 
-- Home Assistant 2026.12 or later (targeted; not yet tested on a running HA system).
+- Home Assistant 2026.12 or later.
 - Python 3.14+ in the Home Assistant Core environment, required by the pinned `citysports-efc-ble==0.1.3` dependency. HA manages dependency installation.
 - Connectable Bluetooth adapter or ESPHome Bluetooth proxy near the treadmill.
 - Keep the vendor app and phone BLE scanner disconnected while Home Assistant connects.
@@ -79,7 +82,7 @@ Check the Bluetooth advertisement monitor in HA for CITYSPORTS-LINKER. The audio
 
 ## Sensors
 
-All are session values, not lifetime totals. No cumulative statistics are asserted in this MVP.
+Live metrics are session values, not lifetime totals. No cumulative statistics are claimed.
 
 | Sensor | Unit or meaning |
 | --- | --- |
@@ -91,6 +94,35 @@ All are session values, not lifetime totals. No cumulative statistics are assert
 | Workout status | reported state |
 | Connected | BLE session ready |
 | Running | reported speed greater than zero; not a safety interlock |
+| Minimum / maximum speed | reported speed limits (km/h) |
+| Device unit system | metric or imperial; speed and distance are normalized by the library |
+| Fault status | reported fault name, `none` or unknown |
+| Fault detected / Safety key removed | diagnostic binary sensors; not safety interlocks |
+| Session average speed | distance / elapsed workout time (km/h) |
+| Session peak speed | highest speed observed during the current connection and workout (km/h) |
+| Session average cadence | steps / elapsed workout time (steps/min) |
+| Current cadence | step delta over 5–15 seconds of reported workout time (steps/min) |
+| Session average step length | distance / steps (cm) |
+| Session average pace | minutes per kilometre (decimal minutes) |
+
+Derived values are unknown until the required counters are present and the denominator is nonzero.
+Current cadence is unknown when paused, after a counter reset or after a connection loss until sufficient samples arrive again.
+
+### Last completed workout
+
+The integration records the last workout observed entering the summary state (or
+returning to standby/idle directly from activity). It exposes completion time,
+distance, duration, steps, reported calories, average/peak speed, average cadence,
+step length and pace as separate historical sensors. The summary is stored locally
+in Home Assistant, remains available while the treadmill is disconnected or in
+standby, and is restored after a restart. Removing the integration removes the
+stored summary. The timestamp is when Home Assistant observed completion, not a
+treadmill clock value. Activity missed while disconnected, including peak speed,
+cannot be reconstructed; a link loss, a fault, or an initial summary after
+reconnection does not by itself create a completed-workout record.
+
+Heart rate, firmware revision, and incline are not exposed because useful WP9
+readings have not been verified. Remote motor control remains disabled.
 
 HA creates actual entity IDs according to its naming rules; inspect the device before creating dashboards.
 
@@ -114,6 +146,9 @@ If no discovery occurs, verify the treadmill is on, the phone app is closed, the
 - [ ] Use local physical controls only to start a supervised session.
 - [ ] Compare HA values against the display (speed, distance, time, steps).
 - [ ] Stop via physical controls and verify the status.
+- [ ] Confirm derived readings and last workout summary before and after standby.
+- [ ] Verify last workout data survives HA reload/restart and treadmill power-off.
+- [ ] With the belt stationary, verify fault reporting when removing and replacing the safety key.
 - [ ] Power off and check connected = off and telemetry unavailable.
 - [ ] Power back on and confirm the integration reconnects.
 - [ ] Reload/unload the integration and confirm the BLE connection is released.
