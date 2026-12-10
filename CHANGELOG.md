@@ -2,6 +2,15 @@
 
 <!-- version list -->
 
+## v1.0.0 (2026-12-10)
+
+### Features
+
+- Add speed step buttons and refresh integration docs
+  ([#5](https://github.com/djamelinfo/citysports-ha/pull/5),
+  [`b18ebf7`](https://github.com/djamelinfo/citysports-ha/commit/b18ebf7056586c2715c91d0750e1caa6a0f48c4c))
+
+
 ## v0.4.0 (2026-12-10)
 
 ### Features
