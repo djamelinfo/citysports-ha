@@ -306,8 +306,29 @@ class Session:
         sample = self.control_sample
         return bool(self.enable_speed and self.status_fresh and self.speed_bounds is not None
                     and sample is not None and sample.status == "running"
-                    and isinstance(sample.speed, (int, float)) and isfinite(sample.speed) and sample.speed > 0
+                    and not isinstance(sample.speed, bool) and isinstance(sample.speed, (int, float))
+                    and isfinite(sample.speed) and sample.speed > 0
                     and not self._stop_in_progress and not self._motion_in_progress)
+
+    def speed_step_target(self, step):
+        """Return a full 0.5 km/h step from telemetry, or no permitted target."""
+        if step not in (-0.5, 0.5) or not self.can_set_speed:
+            return None
+        speed = self.control_sample.speed
+        # Protocol speeds use tenths; reject malformed telemetry rather than
+        # rounding it into an unintended step.
+        if abs(speed * 10 - round(speed * 10)) > 1e-7:
+            return None
+        target = round(speed + step, 1)
+        lower, upper = self.speed_bounds
+        return target if lower <= target <= upper else None
+
+    async def adjust_speed(self, step):
+        """Recheck a button press against the latest observed speed and limits."""
+        target = self.speed_step_target(step)
+        if target is None:
+            raise ControlUnavailable("A full 0.5 km/h speed step is unavailable")
+        await self.set_speed(target)
 
     @property
     def can_stop(self):

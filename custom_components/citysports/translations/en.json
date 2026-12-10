@@ -27,7 +27,7 @@
         "data": {
           "enable_stop": "Enable experimental Stop workout button",
           "enable_start": "Enable experimental Start workout button",
-          "enable_speed": "Enable experimental belt speed control",
+          "enable_speed": "Enable experimental speed buttons (0.5 km/h steps)",
           "remote_speed_limit": "Maximum remote speed (km/h)"
         }
       }

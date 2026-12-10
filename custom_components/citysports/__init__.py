@@ -2,6 +2,7 @@
 from homeassistant.components import bluetooth
 from homeassistant.const import CONF_ADDRESS, Platform
 from homeassistant.core import callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
@@ -18,7 +19,18 @@ from .session import Session, WorkoutSummary, WorkoutTracker
 from .workout_statistics import WorkoutStatistics
 
 _LOGGER = logging.getLogger(__name__)
-PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.BUTTON, Platform.NUMBER]
+PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.BUTTON]
+
+
+@callback
+def _remove_legacy_speed_control(hass, entry):
+    """Retire the old slider when upgrading to speed buttons."""
+    registry = er.async_get(hass)
+    entity_id = registry.async_get_entity_id(
+        "number", DOMAIN, f"{entry.data[CONF_ADDRESS]}_belt_speed_control",
+    )
+    if entity_id is not None and registry.async_get(entity_id).config_entry_id == entry.entry_id:
+        registry.async_remove(entity_id)
 
 
 def _summary_store(hass, entry):
@@ -106,6 +118,7 @@ async def async_setup_entry(hass, entry):
     )
     coordinator.session = session
     entry.runtime_data = coordinator
+    _remove_legacy_speed_control(hass, entry)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(async_track_time_change(
         hass, coordinator.refresh_statistics, hour=0, minute=0, second=0,

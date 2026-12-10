@@ -161,15 +161,24 @@ has a separate opt-in. The integration reloads when the options change.
 | --- | --- |
 | Start workout (button) | Fresh metric status, stationary idle/standby, reported minimum speed within the configured limit |
 | Stop workout (button) | Ready connection, countdown/running/pausing/paused |
-| Belt speed control (number) | Fresh metric status, running, reported speed range known; 0.1 km/h steps |
+| Decrease speed (button) | Fresh metric status, running, reported speed range known; reduces speed by 0.5 km/h |
+| Increase speed (button) | Fresh metric status, running, reported speed range known; increases speed by 0.5 km/h |
 
 Start and speed require a status frame received within five seconds, not just a
 counter or keepalive notification. The default remote speed limit is 3 km/h,
 adjustable in Configure, and is clipped to the reported hardware maximum. This
 limit applies to Home Assistant requests only, not the physical remote or belt.
 Speed control and Start are unavailable in imperial mode in this release.
-Start cannot resume a paused workout. The speed slider reflects observed speed,
-not an assumed target; if actual speed exceeds the cap it shows unknown.
+Start cannot resume a paused workout. The two speed buttons share the existing
+speed-control opt-in. Each press uses the latest observed speed; no target or
+extra speed controls are exposed. A button is unavailable if its full 0.5 km/h
+step would cross the reported minimum or the effective maximum. The existing
+Speed sensor continues to show actual belt speed.
+
+On upgrade, the old Belt speed control number entity (slider) is removed from
+the entity registry. The speed-control option and configured limit are retained.
+Replace any dashboard or automation references to the old number entity with
+the new speed buttons; absolute `number.set_value` calls are no longer supported.
 
 An explicit command is sent only in the permitted state; a successful service
 call does not confirm the requested physical motion. Observe actual telemetry.
@@ -221,12 +230,13 @@ If no discovery occurs, verify the treadmill is on, the phone app is closed, the
 - [ ] Power off and check connected = off and telemetry unavailable.
 - [ ] Power back on and confirm the integration reconnects.
 - [ ] Reload/unload the integration and confirm the BLE connection is released.
-- [ ] Confirm all three controls are unavailable with the default options off.
+- [ ] Confirm Start, Stop and both speed buttons are unavailable with the default options off.
 - [ ] With the belt stationary and the area clear, enable the option and verify Stop is unavailable in standby.
 - [ ] Under direct physical supervision, test Stop during a workout started locally; confirm the actual belt stops and the workout summary/statistics update correctly. Keep the physical stop controls immediately accessible.
 - [ ] Disable the option again; confirm the button becomes unavailable and no command is sent on reload or reconnect.
 - [ ] Under direct physical supervision with the belt clear and physical stop immediately accessible, verify Start is available only in stationary standby/idle and the observed countdown begins. Verify a repeated Start request is rejected.
-- [ ] During a supervised low-speed session, verify the speed slider reflects actual speed, caps requests at the configured maximum, and is unavailable when stopped. Verify Stop during a speed adjustment.
+- [ ] During a supervised low-speed session, verify Increase speed and Decrease speed change actual speed by 0.5 km/h, respect the minimum and configured maximum, and are unavailable when stopped. Verify Stop during a speed adjustment.
+- [ ] Upgrade from the slider release; confirm the old number entity is removed and the two speed buttons use the retained speed-control option.
 - [ ] Verify fault, lost connection and stale status prevent Start/speed changes; confirm no pending command replays after reconnect.
 
 ## Direct Bluetooth test from a Windows PC
