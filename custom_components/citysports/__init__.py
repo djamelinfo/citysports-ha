@@ -1,6 +1,8 @@
 """CITYSPORTS EFC custom integration."""
 from homeassistant.components import bluetooth
 from homeassistant.const import CONF_ADDRESS, Platform
+from homeassistant.core import callback
+from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
@@ -10,6 +12,7 @@ import logging
 
 from .const import DOMAIN
 from .session import Session, WorkoutSummary, WorkoutTracker
+from .workout_statistics import WorkoutStatistics
 
 _LOGGER = logging.getLogger(__name__)
 PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR]
@@ -19,32 +22,63 @@ def _summary_store(hass, entry):
     return Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.last_workout")
 
 
+def _statistics_store(hass, entry):
+    # Store summary and aggregates together so a completed workout is atomic.
+    return Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.workout_statistics")
+
+
 class CitysportsCoordinator(DataUpdateCoordinator):
     """Publish live samples and keep the last completed workout separately."""
 
-    def __init__(self, hass, entry, store, restored):
+    def __init__(self, hass, entry, store, restored, statistics):
         super().__init__(hass, _LOGGER, config_entry=entry, name="CITYSPORTS Treadmill")
         self.store = store
         self.tracker = WorkoutTracker(restored)
+        self.statistics = statistics
+        self.statistics.refresh(dt_util.now().date())
 
     @property
     def last_workout(self):
         return self.tracker.last_workout
 
+    def stored_data(self):
+        return {
+            "last_workout": self.last_workout.as_dict() if self.last_workout is not None else None,
+            "statistics": self.statistics.as_dict(),
+        }
+
+    @callback
+    def refresh_statistics(self, now):
+        """Reset calendar windows at local midnight even if BLE is offline."""
+        if self.statistics.refresh(dt_util.as_local(now).date()):
+            self.async_set_updated_data(self.data)
+
     def publish(self, sample):
         previous = self.last_workout
-        sample = self.tracker.observe(sample, dt_util.utcnow())
+        now = dt_util.utcnow()
+        today = dt_util.as_local(now).date()
+        self.statistics.refresh(today)
+        sample = self.tracker.observe(sample, now)
         if self.last_workout is not None and self.last_workout != previous:
-            self.store.async_delay_save(lambda: self.last_workout.as_dict(), 1)
+            self.statistics.record(self.last_workout, dt_util.as_local(self.last_workout.completed_at).date(), today)
+            self.store.async_delay_save(self.stored_data, 1)
         self.async_set_updated_data(sample)
 
 
 async def async_setup_entry(hass, entry):
     """Set up entities even if the treadmill is currently powered off."""
     address = entry.data[CONF_ADDRESS]
-    store = _summary_store(hass, entry)
-    restored = WorkoutSummary.from_dict(await store.async_load())
-    coordinator = CitysportsCoordinator(hass, entry, store, restored)
+    store = _statistics_store(hass, entry)
+    payload = await store.async_load()
+    if payload is None:
+        # Preserve the v0.2 last-workout entity values without counting an old
+        # workout as new activity or pretending to know earlier history.
+        restored = WorkoutSummary.from_dict(await _summary_store(hass, entry).async_load())
+        statistics = WorkoutStatistics()
+    else:
+        restored = WorkoutSummary.from_dict(payload["last_workout"])
+        statistics = WorkoutStatistics.from_dict(payload["statistics"])
+    coordinator = CitysportsCoordinator(hass, entry, store, restored, statistics)
 
     def resolve():
         return bluetooth.async_ble_device_from_address(hass, address, connectable=True)
@@ -60,6 +94,9 @@ async def async_setup_entry(hass, entry):
     session = Session(resolve, make_client, coordinator.publish)
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    entry.async_on_unload(async_track_time_change(
+        hass, coordinator.refresh_statistics, hour=0, minute=0, second=0,
+    ))
     entry.async_create_background_task(hass, session.run(), "CITYSPORTS BLE session")
     return True
 
@@ -67,11 +104,12 @@ async def async_setup_entry(hass, entry):
 async def async_unload_entry(hass, entry):
     """Unload platforms; Home Assistant cancels entry-owned tasks on unload."""
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
-    if unloaded and entry.runtime_data.last_workout is not None:
-        await entry.runtime_data.store.async_save(entry.runtime_data.last_workout.as_dict())
+    if unloaded:
+        await entry.runtime_data.store.async_save(entry.runtime_data.stored_data())
     return unloaded
 
 
 async def async_remove_entry(hass, entry):
-    """Remove the saved workout when the integration entry is deleted."""
+    """Remove the saved workout and statistics when the entry is deleted."""
+    await _statistics_store(hass, entry).async_remove()
     await _summary_store(hass, entry).async_remove()
