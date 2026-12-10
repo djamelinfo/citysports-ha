@@ -2,6 +2,15 @@
 
 <!-- version list -->
 
+## v0.2.0 (2026-12-10)
+
+### Features
+
+- Add advanced workout telemetry and persistent session summary
+  ([#2](https://github.com/djamelinfo/citysports-ha/pull/2),
+  [`7dc4482`](https://github.com/djamelinfo/citysports-ha/commit/7dc44820e8a201f7cd939b4fc97430e17cd6846d))
+
+
 ## v0.1.0 (2026-12-10)
 
 ### Chores
