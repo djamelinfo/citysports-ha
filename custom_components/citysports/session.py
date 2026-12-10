@@ -35,13 +35,15 @@ class Snapshot:
 
     @classmethod
     def from_state(cls, state):
+        fault = _label(_field(state, "fault"))
+        status = _label(_field(state, "workout_state", "state", "status"))
         return cls(
             speed=_field(state, "speed_kmh", "current_speed_kmh", "speed"),
             distance=_field(state, "distance_m"),
             duration=_field(state, "elapsed_seconds"),
             steps=_field(state, "steps"),
             calories=_field(state, "energy_kcal"),
-            status=_label(_field(state, "workout_state", "state", "status")),
+            status=f"fault_{fault}" if fault else status,
         )
 
 

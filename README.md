@@ -1,6 +1,8 @@
 # CITYSPORTS Treadmill for Home Assistant
 
-Version **0.1.0** — experimental, read-only MVP for CITYSPORTS CS-WP9 1400 W / CITYSPORTS-LINKER.
+Experimental, read-only integration for CITYSPORTS CS-WP9 1400 W / CITYSPORTS-LINKER.
+
+[![GitHub release](https://img.shields.io/github/v/release/djamelinfo/citysports-ha)](https://github.com/djamelinfo/citysports-ha/releases)
 
 ## Scope
 
@@ -12,7 +14,7 @@ Version **0.1.0** — experimental, read-only MVP for CITYSPORTS CS-WP9 1400 W /
 - Reconnects with bounded backoff; stops and disconnects on unload.
 - No motor controls, services, speed setters, or remotely controlled buttons. The Python client's control capability is explicitly disabled.
 
-This is an experimental first implementation, not a released HACS repository. Only the transport-independent tests have run; mapping to the real dependency and HA runtime still require validation. Sensor values may be unknown if the firmware does not report them.
+This is an experimental, unofficial integration, not affiliated with CITYSPORTS or Home Assistant. Direct PC Bluetooth telemetry has been validated on one WP9; the full Home Assistant runtime and automated Marketplace checks are still pending. Sensor values may be unknown if the firmware does not report them.
 
 ## Requirements
 
@@ -20,6 +22,23 @@ This is an experimental first implementation, not a released HACS repository. On
 - Python 3.14+ in the Home Assistant Core environment, required by the pinned `citysports-efc-ble==0.1.3` dependency. HA manages dependency installation.
 - Connectable Bluetooth adapter or ESPHome Bluetooth proxy near the treadmill.
 - Keep the vendor app and phone BLE scanner disconnected while Home Assistant connects.
+
+<!-- ha-marketplace:exclude-start -->
+
+## Installation through Home Assistant Marketplace
+
+The repository is prepared for the built-in Marketplace (Home Assistant 2026.11+), which uses the HACS catalog. This integration specifically requires Home Assistant 2026.12 or later. Installation from the custom repository becomes available after it is published on GitHub; inclusion in the default catalog is a separate review process.
+
+[![Add CITYSPORTS to Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=djamelinfo&repository=citysports-ha&category=integration)
+
+1. Back up your HA configuration.
+2. Open **Settings > Marketplace** and add the repository through the button above or **Custom repositories**: `https://github.com/djamelinfo/citysports-ha` (category: Integration).
+3. Install CITYSPORTS Treadmill and restart Home Assistant.
+4. Switch on the treadmill with the belt stopped and close any other Bluetooth client.
+5. Open **Settings > Devices & services** and accept the discovered CITYSPORTS device, or select **Add integration > CITYSPORTS Treadmill**.
+6. Verify readings against the treadmill before using them in automations. Use the physical controls; never rely on Home Assistant to stop the belt.
+
+An active ESPHome Bluetooth proxy in the same room is supported; see below.
 
 ## Manual installation
 
@@ -33,9 +52,19 @@ This is an experimental first implementation, not a released HACS repository. On
 5. In **Settings → Devices & services**, accept the discovered CITYSPORTS device, or select **Add integration → CITYSPORTS Treadmill**.
 6. Verify all readings against the treadmill display before using them in automations. Use the physical controls, and never rely on HA to stop the belt.
 
-Do not install the Python library as a HACS repository. The included `hacs.json` is initial metadata for a future GitHub repository; publication is pending.
+Do not install the upstream Python library as a Marketplace repository; Home Assistant installs that dependency automatically.
+
+<!-- ha-marketplace:exclude-end -->
 
 ## ESPHome
+
+For an existing ESPHome proxy in the same room, no new firmware or proxy is
+needed if active GATT connections are already enabled. Home Assistant chooses
+the available connectable adapter; the integration does not need the proxy's
+IP address. Allow one free active connection slot. Close the Windows probe and
+the mobile app before adding the integration so they do not hold the treadmill
+connection. Check Bluetooth discovery and add the integration from Devices &
+services once the custom component is installed and Home Assistant restarted.
 
 If your HA VM cannot directly reach the treadmill, use an existing active BLE proxy or provision an ESP32 with ESPHome. Add these keys to its existing board/network/API configuration:
 
@@ -89,6 +118,59 @@ If no discovery occurs, verify the treadmill is on, the phone app is closed, the
 - [ ] Power back on and confirm the integration reconnects.
 - [ ] Reload/unload the integration and confirm the BLE connection is released.
 
+## Direct Bluetooth test from a Windows PC
+
+Before deploying to Home Assistant, use `scripts/probe_citysports.py` with
+Python 3.11 or newer and Bleak. It discovers the EFC workout interface, connects,
+lists GATT services, and listens for notifications. Its only application-level
+write is a device-info query; it never sends belt movement or speed commands.
+
+```powershell
+python -m pip install bleak
+python scripts/probe_citysports.py
+```
+
+Switch the treadmill on with the belt stopped and close the phone app first.
+Use `--scan-only` for discovery without connecting, `--address ADDRESS` if
+multiple treadmills are found, or `--listen-seconds 120` for a longer capture.
+By default the probe decodes telemetry and reports changed values only. Add
+`--raw` to print every hexadecimal notification for protocol debugging.
+Diagnostic counters are raw session readings, without rollover correction.
+The probe reports success when it has received both a valid device-info and
+status frame. Bluetooth addresses and workout data in the console output are
+local; redact them before sharing if necessary.
+
+**First physical test (2026-12-10):** Windows discovered and connected to the
+WP9 at approximately -57 dBm. The EFC service and both expected characteristics
+were present. Device-info, status and counter notifications were received for
+about 42 seconds until manual interruption. The captured standby status reports
+a 1–12 km/h speed range, zero current speed and zero workout counters. The
+non-identifying status and counter frames are regression fixtures in
+`tests/test_probe.py`. Running-state and nonzero counter readings still need
+physical validation, as does the full Home Assistant integration.
+
+**Second physical test (2026-12-10):** a complete 120-second capture yielded
+605 notifications (304 status, 297 counters, 4 device-info). The treadmill
+reported standby, countdown, running, speed changes from 1 to 12 km/h, and
+finally status code 23 at zero speed. The tester confirmed that the belt ran
+empty throughout and that the magnetic safety key was removed at the end,
+matching the upstream interpretation of code 23. The probe and Home Assistant
+workout status label it `fault_safety_key_removed`. All workout counters stayed
+at zero while the belt was empty; nonzero distance, elapsed time, steps and
+energy during an occupied session remain unverified. These
+observations validate telemetry reads, not remote controls or safety interlocks.
+
+**Third physical test (2026-12-10):** a complete 180-second capture during
+walking yielded 906 notifications (451 status, 449 counters, 6 device-info).
+The treadmill reported standby, countdown and running, with speeds from 1 to
+3 km/h. The final observed sample had 161 seconds, 117 metres, 234 steps and
+3.8 device-estimated kcal; all four counters increased during the occupied
+session, unlike the empty-belt test. Heart rate remained unknown. The probe
+disconnected normally while the last reported workout state was running, so
+normal workout completion and counter reset were not observed in this capture.
+Direct PC telemetry is now validated; Home Assistant runtime acceptance and
+comparison against the treadmill display remain outstanding.
+
 ## Development
 
 ```bash
@@ -97,6 +179,14 @@ python -m compileall -q custom_components
 ```
 
 Unit tests use fake clients, and deliberately do not connect to any physical device. The real Home Assistant runtime, BLE library API mapping (especially speed and workout status), HACS validation and firmware compatibility must be confirmed before a release.
+
+The documented API of `citysports-efc-ble==0.1.3` matches the current
+telemetry fields and read-only client constructor. The GitHub Actions test
+workflow installs Home Assistant 2026.12.0 and the pinned BLE dependency on
+Python 3.14, then runs the existing unit tests and additional import/API
+compatibility checks against those real packages. These checks do not require a
+treadmill. They are skipped locally if the dependencies are not installed; they
+do not replace the hardware acceptance checklist above.
 
 ## Protocol references
 
@@ -107,4 +197,12 @@ Unit tests use fake clients, and deliberately do not connect to any physical dev
 
 Observed service: `ffeeddcc-bbaa-9988-7766-554433221100`. The library subscribes to `...1102` and uses `...1101` for telemetry queries/keepalive only with motor controls disabled.
 
-No repository has been published. Proposed project name: `citysports-ha`.
+## Project information
+
+- [Changelog](CHANGELOG.md)
+- [Contributing and reporting issues](CONTRIBUTING.md)
+- [Publishing and Marketplace catalog submission](docs/publishing.md)
+- [MIT License](LICENSE)
+- [GitHub issues](https://github.com/djamelinfo/citysports-ha/issues)
+
+The CITYSPORTS name identifies compatible hardware. Brand artwork in this repository is an original pictogram, not the manufacturer's logo.

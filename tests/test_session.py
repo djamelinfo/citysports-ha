@@ -1,10 +1,12 @@
 """Dependency-free tests for matching, telemetry and session lifecycle."""
 import asyncio
 import importlib.util
+import json
 import pathlib
 import sys
 import unittest
 from enum import Enum
+from fnmatch import fnmatchcase
 from types import SimpleNamespace
 
 ROOT = pathlib.Path(__file__).resolve().parents[1] / "custom_components" / "citysports"
@@ -22,7 +24,18 @@ session = load("session")
 class Workout(Enum):
     RUNNING = 2
 
+class Fault(Enum):
+    SAFETY_KEY_REMOVED = 23
+
 class TelemetryTests(unittest.TestCase):
+    def test_manifest_supports_observed_advertised_name(self):
+        manifest = json.loads((ROOT / "manifest.json").read_text(encoding="utf-8"))
+        self.assertIn("bluetooth_adapters", manifest["dependencies"])
+        self.assertTrue(any(
+            matcher.get("connectable", True) and fnmatchcase("CITYSPORTS-Linker", matcher.get("local_name", ""))
+            for matcher in manifest["bluetooth"]
+        ))
+
     def test_device_matching(self):
         self.assertTrue(const.matches_device("CITYSPORTS-Linker", []))
         self.assertTrue(const.matches_device(None, [const.SERVICE_UUID.upper()]))
@@ -37,6 +50,13 @@ class TelemetryTests(unittest.TestCase):
     def test_unknown_not_zero(self):
         self.assertEqual(session.Snapshot.from_state(object()), session.Snapshot())
         self.assertEqual(session.Snapshot.from_state(SimpleNamespace(speed_kmh=0)).speed, 0)
+
+    def test_safety_key_removed_status(self):
+        sample = session.Snapshot.from_state(SimpleNamespace(
+            speed_kmh=0, workout_state=None, fault=Fault.SAFETY_KEY_REMOVED,
+        ))
+        self.assertEqual(sample.status, "fault_safety_key_removed")
+        self.assertEqual(sample.speed, 0)
 
 class FakeClient:
     def __init__(self, update, lost):
