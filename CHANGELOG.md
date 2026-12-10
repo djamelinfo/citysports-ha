@@ -2,6 +2,20 @@
 
 <!-- version list -->
 
+## v0.1.0 (2026-12-10)
+
+### Chores
+
+- Add MIT license to default branch
+  ([`8121b83`](https://github.com/djamelinfo/citysports-ha/commit/8121b83883be87b539c88c38bbb59d700242ed1d))
+
+### Features
+
+- Prepare CITYSPORTS integration for Marketplace
+  ([#1](https://github.com/djamelinfo/citysports-ha/pull/1),
+  [`740550a`](https://github.com/djamelinfo/citysports-ha/commit/740550a28ba0887b86344c7637a13b60b6ab32cb))
+
+
 ## Initial development notes
 
 - Local, read-only CITYSPORTS EFC Bluetooth integration for Home Assistant.
