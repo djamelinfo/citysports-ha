@@ -1,7 +1,7 @@
 # Contributing
 
 Thanks for helping improve the CITYSPORTS integration. Please open an issue before
-making substantial changes. Contributions must preserve the read-only default and individually opt-in, state-gated experimental controls.
+making substantial changes. Contributions must preserve the read-only default and individually opt-in, state-gated controls.
 
 ## Tests
 

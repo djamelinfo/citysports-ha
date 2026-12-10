@@ -1,6 +1,6 @@
 # CITYSPORTS Treadmill for Home Assistant
 
-Experimental integration for CITYSPORTS CS-WP9 1400 W / CITYSPORTS-LINKER, read-only by default.
+Local Bluetooth integration for CITYSPORTS CS-WP9 1400 W / CITYSPORTS-LINKER, read-only by default.
 
 [![GitHub release](https://img.shields.io/github/v/release/djamelinfo/citysports-ha)](https://github.com/djamelinfo/citysports-ha/releases)
 
@@ -16,9 +16,9 @@ Experimental integration for CITYSPORTS CS-WP9 1400 W / CITYSPORTS-LINKER, read-
 - Accumulates completed-workout distance, duration, steps, reported energy and workout count for today, this week, this month and all time since statistics were enabled.
 - Connection and motion indicators. Live telemetry becomes unavailable when disconnected; the last completed workout remains available.
 - Reconnects with bounded backoff; stops and disconnects on unload.
-- Optional experimental Start, Stop and belt speed controls, individually disabled by default. No Pause, Resume or incline commands.
+- Optional Start, Stop and belt speed controls, individually disabled by default. No Pause, Resume or incline commands.
 
-This is an experimental, unofficial integration, not affiliated with CITYSPORTS or Home Assistant. Direct PC Bluetooth telemetry and the initial Home Assistant installation have been validated by the maintainer on one WP9. New features require hardware validation. Sensor values may be unknown if the firmware does not report them.
+This is an unofficial integration, not affiliated with CITYSPORTS or Home Assistant. Direct PC Bluetooth telemetry and the initial Home Assistant installation have been validated by the maintainer on one WP9. New features require hardware validation. Sensor values may be unknown if the firmware does not report them.
 
 ## Requirements
 
@@ -151,7 +151,7 @@ statistics, not lifetime counters read from the treadmill itself.
 Heart rate, firmware revision, and incline are not exposed because useful WP9
 readings have not been verified.
 
-## Experimental treadmill controls
+## Treadmill controls
 
 The integration remains read-only unless you explicitly enable controls in
 **Settings > Devices & services > CITYSPORTS Treadmill > Configure**. Each control
@@ -187,9 +187,7 @@ Stop is not blocked by a speed ramp. The integration cancels a pending speed
 request on Stop, stale status, non-running state or disconnect; the library
 also handles ramp cancellation. An interruption does not confirm belt speed.
 Commands are not queued or replayed after reconnection. No command is sent on
-setup, reconnect, shutdown or option changes. The upstream library reports Stop
-as tested on a WP9, as well as Start and Set speed. These Home Assistant controls
-still require supervised hardware validation. Anyone with access to the enabled
+setup, reconnect, shutdown or option changes. Anyone with access to the enabled
 entities in Home Assistant can invoke them, including automations. Home Assistant
 cannot verify physical presence, occupancy, or clearance around the treadmill.
 

@@ -1,4 +1,4 @@
-"""Explicit experimental workout controls; not safety interlocks."""
+"""Explicit workout controls; not safety interlocks."""
 from homeassistant.components.button import ButtonEntity
 from homeassistant.exceptions import HomeAssistantError
 from citysports_efc_ble import EfcError

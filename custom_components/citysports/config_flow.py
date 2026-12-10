@@ -62,7 +62,7 @@ class CitysportsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 class CitysportsOptionsFlow(config_entries.OptionsFlowWithReload):
-    """Explicitly opt in to each experimental control."""
+    """Explicitly opt in to each treadmill control."""
 
     async def async_step_init(self, user_input=None):
         if user_input is not None:

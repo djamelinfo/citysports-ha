@@ -22,12 +22,12 @@
   "options": {
     "step": {
       "init": {
-        "title": "Experimental controls",
+        "title": "Treadmill controls",
         "description": "Controls are off by default. Start and speed changes can move the belt; enable them only for direct physical supervision with the area clear. Never use unattended automations or remote access to start the treadmill. Bluetooth Stop is not an emergency stop; keep physical controls and safety key accessible. Home Assistant users and automations with entity access can invoke enabled controls.",
         "data": {
-          "enable_stop": "Enable experimental Stop workout button",
-          "enable_start": "Enable experimental Start workout button",
-          "enable_speed": "Enable experimental speed buttons (0.5 km/h steps)",
+          "enable_stop": "Enable Stop workout button",
+          "enable_start": "Enable Start workout button",
+          "enable_speed": "Enable speed buttons (0.5 km/h steps)",
           "remote_speed_limit": "Maximum remote speed (km/h)"
         }
       }
