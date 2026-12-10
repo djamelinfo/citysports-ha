@@ -2,6 +2,14 @@
 
 <!-- version list -->
 
+## v1.0.1 (2026-12-10)
+
+### Bug Fixes
+
+- Reduce speed button steps to 0.1 km/h ([#6](https://github.com/djamelinfo/citysports-ha/pull/6),
+  [`cde19f4`](https://github.com/djamelinfo/citysports-ha/commit/cde19f43bfdcd1b6493d201bfcd5cc932758f3ee))
+
+
 ## v1.0.0 (2026-12-10)
 
 ### Features
