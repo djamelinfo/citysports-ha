@@ -1,6 +1,6 @@
 # CITYSPORTS Treadmill for Home Assistant
 
-Experimental, read-only integration for CITYSPORTS CS-WP9 1400 W / CITYSPORTS-LINKER.
+Experimental integration for CITYSPORTS CS-WP9 1400 W / CITYSPORTS-LINKER, read-only by default.
 
 [![GitHub release](https://img.shields.io/github/v/release/djamelinfo/citysports-ha)](https://github.com/djamelinfo/citysports-ha/releases)
 
@@ -16,7 +16,7 @@ Experimental, read-only integration for CITYSPORTS CS-WP9 1400 W / CITYSPORTS-LI
 - Accumulates completed-workout distance, duration, steps, reported energy and workout count for today, this week, this month and all time since statistics were enabled.
 - Connection and motion indicators. Live telemetry becomes unavailable when disconnected; the last completed workout remains available.
 - Reconnects with bounded backoff; stops and disconnects on unload.
-- No motor controls, services, speed setters, or remotely controlled buttons. The Python client's control capability is explicitly disabled.
+- Optional experimental Start, Stop and belt speed controls, individually disabled by default. No Pause, Resume or incline commands.
 
 This is an experimental, unofficial integration, not affiliated with CITYSPORTS or Home Assistant. Direct PC Bluetooth telemetry and the initial Home Assistant installation have been validated by the maintainer on one WP9. New features require hardware validation. Sensor values may be unknown if the firmware does not report them.
 
@@ -149,7 +149,46 @@ counters cannot be reconstructed from available device data. These are integrati
 statistics, not lifetime counters read from the treadmill itself.
 
 Heart rate, firmware revision, and incline are not exposed because useful WP9
-readings have not been verified. Remote motor control remains disabled.
+readings have not been verified.
+
+## Experimental treadmill controls
+
+The integration remains read-only unless you explicitly enable controls in
+**Settings > Devices & services > CITYSPORTS Treadmill > Configure**. Each control
+has a separate opt-in. The integration reloads when the options change.
+
+| Entity | Availability when enabled |
+| --- | --- |
+| Start workout (button) | Fresh metric status, stationary idle/standby, reported minimum speed within the configured limit |
+| Stop workout (button) | Ready connection, countdown/running/pausing/paused |
+| Belt speed control (number) | Fresh metric status, running, reported speed range known; 0.1 km/h steps |
+
+Start and speed require a status frame received within five seconds, not just a
+counter or keepalive notification. The default remote speed limit is 3 km/h,
+adjustable in Configure, and is clipped to the reported hardware maximum. This
+limit applies to Home Assistant requests only, not the physical remote or belt.
+Speed control and Start are unavailable in imperial mode in this release.
+Start cannot resume a paused workout. The speed slider reflects observed speed,
+not an assumed target; if actual speed exceeds the cap it shows unknown.
+
+An explicit command is sent only in the permitted state; a successful service
+call does not confirm the requested physical motion. Observe actual telemetry.
+The treadmill may decelerate before reaching zero speed after a stop request.
+Stop is not blocked by a speed ramp. The integration cancels a pending speed
+request on Stop, stale status, non-running state or disconnect; the library
+also handles ramp cancellation. An interruption does not confirm belt speed.
+Commands are not queued or replayed after reconnection. No command is sent on
+setup, reconnect, shutdown or option changes. The upstream library reports Stop
+as tested on a WP9, as well as Start and Set speed. These Home Assistant controls
+still require supervised hardware validation. Anyone with access to the enabled
+entities in Home Assistant can invoke them, including automations. Home Assistant
+cannot verify physical presence, occupancy, or clearance around the treadmill.
+
+**This is not an emergency stop.** Use the physical controls and safety key.
+Keep the area clear, keep children and pets away, and use Start or speed control
+only under direct physical supervision. Never start or increase speed via an
+unattended automation, schedule, voice command, or from another room. Disable
+controls when not needed. Pause, Resume and incline are not exposed.
 
 HA creates actual entity IDs according to its naming rules; inspect the device before creating dashboards.
 
@@ -182,6 +221,13 @@ If no discovery occurs, verify the treadmill is on, the phone app is closed, the
 - [ ] Power off and check connected = off and telemetry unavailable.
 - [ ] Power back on and confirm the integration reconnects.
 - [ ] Reload/unload the integration and confirm the BLE connection is released.
+- [ ] Confirm all three controls are unavailable with the default options off.
+- [ ] With the belt stationary and the area clear, enable the option and verify Stop is unavailable in standby.
+- [ ] Under direct physical supervision, test Stop during a workout started locally; confirm the actual belt stops and the workout summary/statistics update correctly. Keep the physical stop controls immediately accessible.
+- [ ] Disable the option again; confirm the button becomes unavailable and no command is sent on reload or reconnect.
+- [ ] Under direct physical supervision with the belt clear and physical stop immediately accessible, verify Start is available only in stationary standby/idle and the observed countdown begins. Verify a repeated Start request is rejected.
+- [ ] During a supervised low-speed session, verify the speed slider reflects actual speed, caps requests at the configured maximum, and is unavailable when stopped. Verify Stop during a speed adjustment.
+- [ ] Verify fault, lost connection and stale status prevent Start/speed changes; confirm no pending command replays after reconnect.
 
 ## Direct Bluetooth test from a Windows PC
 
@@ -246,7 +292,7 @@ python -m compileall -q custom_components
 Unit tests use fake clients, and deliberately do not connect to any physical device. The real Home Assistant runtime, BLE library API mapping (especially speed and workout status), HACS validation and firmware compatibility must be confirmed before a release.
 
 The documented API of `citysports-efc-ble==0.1.3` matches the current
-telemetry fields and read-only client constructor. The GitHub Actions test
+telemetry fields and opt-in client control constructor. The GitHub Actions test
 workflow installs Home Assistant 2026.12.0 and the pinned BLE dependency on
 Python 3.14, then runs the existing unit tests and additional import/API
 compatibility checks against those real packages. These checks do not require a
@@ -260,7 +306,7 @@ do not replace the hardware acceptance checklist above.
 - [Home Assistant Bluetooth integration development](https://contributors.home-assistant.io/core/integrations/bluetooth/)
 - [ESPHome Bluetooth Proxy](https://esphome.io/components/bluetooth_proxy/)
 
-Observed service: `ffeeddcc-bbaa-9988-7766-554433221100`. The library subscribes to `...1102` and uses `...1101` for telemetry queries/keepalive only with motor controls disabled.
+Observed service: `ffeeddcc-bbaa-9988-7766-554433221100`. The library subscribes to `...1102` and uses `...1101` for telemetry queries/keepalive, plus explicit enabled control requests.
 
 ## Project information
 

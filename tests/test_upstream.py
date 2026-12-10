@@ -25,6 +25,9 @@ class UpstreamTests(unittest.TestCase):
         )
         self.assertTrue(hasattr(EfcClient, "__aenter__"))
         self.assertTrue(hasattr(EfcClient, "__aexit__"))
+        self.assertTrue(hasattr(EfcClient, "ready"))
+        for name in ("start", "stop", "set_speed"):
+            self.assertTrue(inspect.iscoroutinefunction(getattr(EfcClient, name)))
 
     def test_real_state_mapping(self):
         from citysports_efc_ble import EfcState, WorkoutState
@@ -66,7 +69,7 @@ class UpstreamTests(unittest.TestCase):
 )
 class HomeAssistantImportTests(unittest.TestCase):
     def test_integration_modules_import(self):
-        from custom_components.citysports import binary_sensor, config_flow, sensor
+        from custom_components.citysports import binary_sensor, button, config_flow, number, sensor
 
         self.assertEqual(len(sensor.SENSORS), 16)
         self.assertEqual(len(sensor.LAST_SENSORS), 10)
@@ -74,6 +77,9 @@ class HomeAssistantImportTests(unittest.TestCase):
         self.assertEqual(len({spec[0] for spec in sensor.LAST_SENSORS}), len(sensor.LAST_SENSORS))
         self.assertEqual(config_flow.CitysportsConfigFlow.VERSION, 1)
         self.assertTrue(hasattr(binary_sensor, "ConnectionSensor"))
+        self.assertTrue(hasattr(button, "StartButton"))
+        self.assertTrue(hasattr(button, "StopButton"))
+        self.assertTrue(hasattr(number, "BeltSpeedNumber"))
 
     def test_entity_keys_and_offline_summary_availability(self):
         from homeassistant.const import CONF_ADDRESS
@@ -139,4 +145,19 @@ class HomeAssistantImportTests(unittest.TestCase):
         coordinator.store.async_delay_save.assert_called_once()
         self.assertEqual(coordinator.last_workout.distance, 100)
         self.assertEqual(coordinator.statistics.total.workouts, 1)
+
+    def test_control_entity_keys_and_default_availability(self):
+        from homeassistant.const import CONF_ADDRESS
+        from custom_components.citysports import button, number
+
+        runner = session.Session(lambda: None, None, lambda sample: None)
+        coordinator = SimpleNamespace(session=runner, last_update_success=True)
+        entry = SimpleNamespace(data={CONF_ADDRESS: "AA:BB:CC:DD:EE:FF"}, runtime_data=coordinator)
+        entities = (button.StartButton(entry), button.StopButton(entry), number.BeltSpeedNumber(entry))
+        self.assertEqual([entity.unique_id for entity in entities], [
+            "AA:BB:CC:DD:EE:FF_start_workout", "AA:BB:CC:DD:EE:FF_stop_workout",
+            "AA:BB:CC:DD:EE:FF_belt_speed_control",
+        ])
+        self.assertTrue(all(not entity.available for entity in entities))
+        self.assertIsNone(entities[-1].native_value)
 

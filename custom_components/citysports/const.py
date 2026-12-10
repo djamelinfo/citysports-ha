@@ -1,5 +1,10 @@
 """Constants for CITYSPORTS EFC."""
 DOMAIN = "citysports"
+CONF_ENABLE_STOP = "enable_stop"
+CONF_ENABLE_START = "enable_start"
+CONF_ENABLE_SPEED = "enable_speed"
+CONF_REMOTE_SPEED_LIMIT = "remote_speed_limit"
+DEFAULT_REMOTE_SPEED_LIMIT = 3.0
 SERVICE_UUID = "ffeeddcc-bbaa-9988-7766-554433221100"
 
 
