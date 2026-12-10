@@ -2,6 +2,14 @@
 
 <!-- version list -->
 
+## v0.4.0 (2026-12-10)
+
+### Features
+
+- Add experimental treadmill controls ([#4](https://github.com/djamelinfo/citysports-ha/pull/4),
+  [`3da8f5d`](https://github.com/djamelinfo/citysports-ha/commit/3da8f5d7540582ac057a53424b6ec7f2bf26b742))
+
+
 ## v0.3.0 (2026-12-10)
 
 ### Features
