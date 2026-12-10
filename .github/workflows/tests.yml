@@ -31,7 +31,8 @@ jobs:
           root = Path(importlib.util.find_spec('homeassistant').origin).parent
           requirements = set()
           visited = set()
-          pending = ['bluetooth', 'bluetooth_adapters', 'usb', 'sensor', 'binary_sensor']
+          # USB imports Supervisor helpers even outside Home Assistant OS.
+          pending = ['bluetooth', 'bluetooth_adapters', 'usb', 'hassio', 'sensor', 'binary_sensor']
           while pending:
               domain = pending.pop()
               if domain in visited:
