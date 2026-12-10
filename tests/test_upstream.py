@@ -158,7 +158,7 @@ class HomeAssistantImportTests(unittest.TestCase):
         coordinator = SimpleNamespace(session=runner, last_update_success=True)
         entry = SimpleNamespace(data={CONF_ADDRESS: "AA:BB:CC:DD:EE:FF"}, runtime_data=coordinator)
         entities = (button.StartButton(entry), button.StopButton(entry),
-                    button.SpeedStepButton(entry, -0.5), button.SpeedStepButton(entry, 0.5))
+                    button.SpeedStepButton(entry, -0.1), button.SpeedStepButton(entry, 0.1))
         self.assertEqual([entity.unique_id for entity in entities], [
             "AA:BB:CC:DD:EE:FF_start_workout", "AA:BB:CC:DD:EE:FF_stop_workout",
             "AA:BB:CC:DD:EE:FF_decrease_speed", "AA:BB:CC:DD:EE:FF_increase_speed",
@@ -218,14 +218,18 @@ class HomeAssistantButtonTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(increase.available)
         coordinator.last_update_success = True
         await increase.async_press()
-        self.assertEqual(runner._client.calls, [("speed", 2.5)])
-        runner._client.state.speed_kmh = 2.7
+        self.assertEqual(runner._client.calls, [("speed", 2.1)])
+        runner._client.state.speed_kmh = 2.9
+        self.assertTrue(increase.available)
+        await increase.async_press()
+        self.assertEqual(runner._client.calls[-1], ("speed", 3.0))
+        runner._client.state.speed_kmh = 3.0
         self.assertFalse(increase.available)
         self.assertTrue(decrease.available)
         with self.assertRaises(HomeAssistantError):
             await increase.async_press()
         await decrease.async_press()
-        self.assertEqual(runner._client.calls[-1], ("speed", 2.2))
+        self.assertEqual(runner._client.calls[-1], ("speed", 2.9))
         runner._client.state.speed_kmh = 1.0
         self.assertFalse(decrease.available)
         self.assertTrue(increase.available)
@@ -244,7 +248,7 @@ class HomeAssistantButtonTests(unittest.IsolatedAsyncioTestCase):
         runner = SimpleNamespace(adjust_speed=AsyncMock(side_effect=EfcError("write failed")))
         entry = SimpleNamespace(data={CONF_ADDRESS: "AA:BB:CC:DD:EE:FF"},
                                 runtime_data=SimpleNamespace(session=runner))
-        for step in (-0.5, 0.5):
+        for step in (-0.1, 0.1):
             with self.assertRaises(HomeAssistantError):
                 await button.SpeedStepButton(entry, step).async_press()
         self.assertEqual(runner.adjust_speed.await_count, 2)

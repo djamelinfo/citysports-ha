@@ -44,7 +44,7 @@ do not replace the hardware acceptance checklist below.
 - [ ] Under direct physical supervision, test Stop during a workout started locally; confirm the actual belt stops and the workout summary/statistics update correctly. Keep the physical stop controls immediately accessible.
 - [ ] Disable the option again; confirm the button becomes unavailable and no command is sent on reload or reconnect.
 - [ ] Under direct physical supervision with the belt clear and physical stop immediately accessible, verify Start is available only in stationary standby/idle and the observed countdown begins. Verify a repeated Start request is rejected.
-- [ ] During a supervised low-speed session, verify Increase speed and Decrease speed change actual speed by 0.5 km/h, respect the minimum and configured maximum, and are unavailable when stopped. Verify Stop during a speed adjustment.
+- [ ] During a supervised low-speed session, verify Increase speed and Decrease speed change actual speed by 0.1 km/h, respect the minimum and configured maximum, and are unavailable when stopped. Verify Stop during a speed adjustment.
 - [ ] Upgrade from the slider release; confirm the old number entity is removed and the two speed buttons use the retained speed-control option.
 - [ ] Verify fault, lost connection and stale status prevent Start/speed changes; confirm no pending command replays after reconnect.
 
