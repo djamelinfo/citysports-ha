@@ -13,6 +13,7 @@ Experimental, read-only integration for CITYSPORTS CS-WP9 1400 W / CITYSPORTS-LI
 - Calculates average and peak speed, cadence, pace and step length from session telemetry.
 - Exposes reported speed limits, unit system and fault diagnostics, including safety-key removal.
 - Retains the last observed completed workout across standby, disconnection and Home Assistant restarts.
+- Accumulates completed-workout distance, duration, steps, reported energy and workout count for today, this week, this month and all time since statistics were enabled.
 - Connection and motion indicators. Live telemetry becomes unavailable when disconnected; the last completed workout remains available.
 - Reconnects with bounded backoff; stops and disconnects on unload.
 - No motor controls, services, speed setters, or remotely controlled buttons. The Python client's control capability is explicitly disabled.
@@ -82,7 +83,7 @@ Check the Bluetooth advertisement monitor in HA for CITYSPORTS-LINKER. The audio
 
 ## Sensors
 
-Live metrics are session values, not lifetime totals. No cumulative statistics are claimed.
+Live metrics are session values, separate from the persistent aggregates below.
 
 | Sensor | Unit or meaning |
 | --- | --- |
@@ -121,6 +122,32 @@ treadmill clock value. Activity missed while disconnected, including peak speed,
 cannot be reconstructed; a link loss, a fault, or an initial summary after
 reconnection does not by itself create a completed-workout record.
 
+### Persistent workout statistics
+
+Twenty additional sensors expose the following totals for observed completed workouts:
+
+| Metric | Daily | Weekly | Monthly | Total |
+| --- | --- | --- | --- | --- |
+| Distance | Daily distance | Weekly distance | Monthly distance | Total distance |
+| Duration | Daily duration | Weekly duration | Monthly duration | Total duration |
+| Steps | Daily steps | Weekly steps | Monthly steps | Total steps |
+| Reported energy | Daily calories | Weekly calories | Monthly calories | Total calories |
+| Workout count | Daily workouts | Weekly workouts | Monthly workouts | Total workouts |
+
+Statistics update on completion, not while the belt is running. Repeated summary
+frames do not count as additional workouts; late final counters add only previously
+unrecorded increments. A workout is attributed to the local date of its observed
+completion. Daily totals reset at midnight, weekly totals on Monday, and monthly
+totals on the first day of the month, using Home Assistant's configured time zone.
+The sensors remain available when the treadmill is offline. All-time totals do not
+reset at calendar boundaries. Aggregates survive HA restarts without requiring
+Recorder history, and are removed when the integration entry is deleted.
+
+On upgrade from v0.2.0 the existing last-workout summary is preserved, but the
+aggregate counters start at zero. Past workouts, unobserved completions and unknown
+counters cannot be reconstructed from available device data. These are integration
+statistics, not lifetime counters read from the treadmill itself.
+
 Heart rate, firmware revision, and incline are not exposed because useful WP9
 readings have not been verified. Remote motor control remains disabled.
 
@@ -148,6 +175,9 @@ If no discovery occurs, verify the treadmill is on, the phone app is closed, the
 - [ ] Stop via physical controls and verify the status.
 - [ ] Confirm derived readings and last workout summary before and after standby.
 - [ ] Verify last workout data survives HA reload/restart and treadmill power-off.
+- [ ] Complete two workouts and verify all four statistics periods count both exactly once.
+- [ ] Restart HA and confirm the totals remain unchanged while the treadmill is offline.
+- [ ] Verify the daily/weekly/monthly reset at the corresponding local calendar boundary.
 - [ ] With the belt stationary, verify fault reporting when removing and replacing the safety key.
 - [ ] Power off and check connected = off and telemetry unavailable.
 - [ ] Power back on and confirm the integration reconnects.

@@ -77,17 +77,31 @@ class HomeAssistantImportTests(unittest.TestCase):
 
     def test_entity_keys_and_offline_summary_availability(self):
         from homeassistant.const import CONF_ADDRESS
+        from homeassistant.components.sensor import SensorStateClass
         from custom_components.citysports import binary_sensor, sensor
+        from custom_components.citysports.workout_statistics import WorkoutStatistics
 
         summary = session.WorkoutSummary.from_snapshot(
             session.Snapshot(3.0, 100, 120, 200, 5, "summary", peak_speed=4.0),
             datetime(2026, 12, 10, tzinfo=timezone.utc),
         )
-        coordinator = SimpleNamespace(data=None, last_workout=summary, last_update_success=True)
+        statistics = WorkoutStatistics()
+        statistics.record(summary, summary.completed_at.date(), summary.completed_at.date())
+        coordinator = SimpleNamespace(data=None, last_workout=summary, last_update_success=True, statistics=statistics)
         entry = SimpleNamespace(data={CONF_ADDRESS: "AA:BB:CC:DD:EE:FF"}, runtime_data=coordinator)
         entities = [sensor.CitysportsSensor(entry, spec) for spec in sensor.SENSORS]
         historical = [sensor.LastWorkoutSensor(entry, spec) for spec in sensor.LAST_SENSORS]
         entities.extend(historical)
+        aggregate = [sensor.StatisticsSensor(entry, period, spec)
+                     for period in sensor.STATISTICS_PERIODS for spec in sensor.STATISTICS_METRICS]
+        entities.extend(aggregate)
+        self.assertEqual(len(aggregate), 20)
+        self.assertTrue(all(entity.available for entity in aggregate))
+        self.assertEqual(aggregate[0].unique_id, "AA:BB:CC:DD:EE:FF_statistics_daily_distance")
+        self.assertEqual(aggregate[0].native_value, 100)
+        self.assertEqual(aggregate[0].state_class, SensorStateClass.TOTAL_INCREASING)
+        self.assertEqual(aggregate[-1].native_value, 1)
+        self.assertEqual(aggregate[-1].state_class, SensorStateClass.TOTAL)
         self.assertEqual(len({entity.unique_id for entity in entities}), len(entities))
         self.assertEqual(entities[0].unique_id, "AA:BB:CC:DD:EE:FF_speed")
         self.assertFalse(entities[0].available)
@@ -103,9 +117,11 @@ class HomeAssistantImportTests(unittest.TestCase):
 
     def test_coordinator_saves_only_changed_completed_workouts(self):
         from custom_components.citysports import CitysportsCoordinator
+        from custom_components.citysports.workout_statistics import WorkoutStatistics
 
         coordinator = object.__new__(CitysportsCoordinator)
         coordinator.tracker = session.WorkoutTracker()
+        coordinator.statistics = WorkoutStatistics()
         coordinator.store = Mock()
         coordinator.async_set_updated_data = Mock()
         coordinator.publish(session.Snapshot(3.0, 100, 120, 200, 5, "running"))
@@ -114,9 +130,13 @@ class HomeAssistantImportTests(unittest.TestCase):
         coordinator.publish(summary)
         coordinator.store.async_delay_save.assert_called_once()
         save_callback = coordinator.store.async_delay_save.call_args.args[0]
-        self.assertEqual(save_callback()["distance"], 100)
+        self.assertEqual(save_callback()["last_workout"]["distance"], 100)
+        restored = WorkoutStatistics.from_dict(save_callback()["statistics"])
+        self.assertEqual(restored.total.steps, 200)
+        self.assertEqual(restored.total.workouts, 1)
         coordinator.publish(summary)
         coordinator.publish(None)
         coordinator.store.async_delay_save.assert_called_once()
         self.assertEqual(coordinator.last_workout.distance, 100)
+        self.assertEqual(coordinator.statistics.total.workouts, 1)
 

@@ -38,11 +38,21 @@ LAST_SENSORS = (
     ("average_pace", "Last workout average pace", None, "min/km", "mdi:timer-outline"),
 )
 
+STATISTICS_PERIODS = {"daily": "Daily", "weekly": "Weekly", "monthly": "Monthly", "total": "Total"}
+STATISTICS_METRICS = (
+    ("distance", "distance", SensorDeviceClass.DISTANCE, UnitOfLength.METERS, "mdi:map-marker-distance"),
+    ("duration", "duration", SensorDeviceClass.DURATION, UnitOfTime.SECONDS, "mdi:timer-outline"),
+    ("steps", "steps", None, "steps", "mdi:shoe-print"),
+    ("calories", "calories", None, "kcal", "mdi:fire"),
+    ("workouts", "workouts", None, None, "mdi:counter"),
+)
+
 
 async def async_setup_entry(hass, entry, async_add_entities):
     async_add_entities([
         *(CitysportsSensor(entry, spec) for spec in SENSORS),
         *(LastWorkoutSensor(entry, spec) for spec in LAST_SENSORS),
+        *(StatisticsSensor(entry, period, spec) for period in STATISTICS_PERIODS for spec in STATISTICS_METRICS),
     ])
 
 
@@ -85,3 +95,24 @@ class LastWorkoutSensor(CitysportsSensor):
     @property
     def native_value(self):
         return getattr(self.coordinator.last_workout, self._key, None)
+
+
+class StatisticsSensor(CitysportsSensor):
+    """Persistent calendar and all-time aggregates, available offline."""
+
+    def __init__(self, entry, period, spec):
+        key, name, device_class, unit, icon = spec
+        super().__init__(entry, (key, f"{STATISTICS_PERIODS[period]} {name}", device_class, unit, icon),
+                         prefix=f"statistics_{period}_")
+        self._period = period
+        self._attr_state_class = SensorStateClass.TOTAL if period == "total" else SensorStateClass.TOTAL_INCREASING
+        if key == "distance":
+            self._attr_suggested_unit_of_measurement = UnitOfLength.KILOMETERS
+
+    @property
+    def available(self):
+        return True
+
+    @property
+    def native_value(self):
+        return getattr(self.coordinator.statistics.get(self._period), self._key)
